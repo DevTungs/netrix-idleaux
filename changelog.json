@@ -1026,6 +1026,17 @@
       "es": [
         "Ajustes > Reventa automática: nuevo interruptor \"Anunciar Boss Tokens dropeados\". Desactivado, el Boss Token que dropeas queda en tu cuenta y no se anuncia solo; la venta manual en la pestaña Reventa sigue igual."
       ]
+    },
+    "2.0.39": {
+      "pt": [
+        "Corrigido o /hunt (ranking, troca de hunt e rotina), que parou de carregar depois que o jogo removeu um de seus módulos (herdar-golpes-orre). O catálogo agora segue o do jogo atual (ajustes de espécie) e não quebra se um módulo opcional sumir."
+      ],
+      "en": [
+        "Fixed /hunt (ranking, hunt switching and routine), which stopped loading after the game removed one of its modules (herdar-golpes-orre). The catalog now follows the current game's (species adjustments) and no longer breaks if an optional module disappears."
+      ],
+      "es": [
+        "Corregido /hunt (ranking, cambio de hunt y rutina), que dejó de cargar tras quitar el juego uno de sus módulos (herdar-golpes-orre). El catálogo ahora sigue al del juego actual (ajustes de especie) y no se rompe si desaparece un módulo opcional."
+      ]
     }
   }
 }

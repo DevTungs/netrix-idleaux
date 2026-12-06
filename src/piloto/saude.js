@@ -28,7 +28,7 @@
     'shared/campeonato.mjs': ['listaDeCampeonatos'],
     'shared/showdown.mjs': ['showdownAberto'],
     'shared/herdar-base-outland.mjs': ['herdarBaseOutland'],
-    'shared/herdar-golpes-orre.mjs': ['herdarGolpesOrre'],
+    'shared/ajustes-especie-espelho.mjs': ['aplicarAjustesTipos', 'aplicarAjustesHuntLevel'],
     'shared/megas.mjs': ['criarEspeciesMega'],
     'shared/evolucoes-cruzadas.mjs': ['aplicarCadeiasTruncadas', 'normalizarEvolveLevel600'],
     'shared/alias-item.mjs': ['resolverNomeItem'],

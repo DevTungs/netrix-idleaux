@@ -11,6 +11,8 @@
   const SEM_CACHE = { cache: 'no-cache' };
   const url = (caminho) => `${location.origin}/${caminho}`;
   const importar = (caminho) => import(url(caminho));
+  // Módulos que o jogo pode aposentar sem aviso (o herdar-golpes-orre sumiu na 1.528): 404 não derruba o /hunt.
+  const OPCIONAIS = new Set(['ajustes']);
   const json = (caminho, opcional = false) =>
     fetch(url(caminho), SEM_CACHE).then((r) => {
       if (r.ok) return r.json();
@@ -31,7 +33,7 @@
     planilhas: 'shared/golpes-planilhas.mjs',
     outland: 'shared/outland.mjs',
     baseOutland: 'shared/herdar-base-outland.mjs',
-    golpesOrre: 'shared/herdar-golpes-orre.mjs',
+    ajustes: 'shared/ajustes-especie-espelho.mjs',
     megas: 'shared/megas.mjs',
     evolucoes: 'shared/evolucoes-cruzadas.mjs',
     alias: 'shared/alias-item.mjs',
@@ -51,7 +53,7 @@
   PIH.CATALOGOS_DO_JOGO = CATALOGOS;
 
   async function carregarModulos() {
-    const pares = await Promise.all(Object.entries(MODULOS).map(async ([k, caminho]) => [k, await importar(caminho)]));
+    const pares = await Promise.all(Object.entries(MODULOS).map(async ([k, caminho]) => [k, await importar(caminho).catch((e) => { if (OPCIONAIS.has(k)) return {}; throw e; })]));
     return Object.fromEntries(pares);
   }
 
@@ -77,11 +79,13 @@
     }
 
     mod.planilhas.aplicarGolpesDasPlanilhas((id) => lista.filter((c) => c.pokeId === id));
+    mod.ajustes.aplicarAjustesTipos?.((id) => lista.filter((c) => c.pokeId === id));
     mod.baseOutland.herdarBaseOutland(lista);
     // Cadeias truncadas antes da injeção dos golpes de 600: é o que tira o ultimate de quem
     // deixou de ser última evolução (Vigoroth, Shelgon), igual ao servidor.
     mod.evolucoes.aplicarCadeiasTruncadas(lista);
     mod.evolucoes.normalizarEvolveLevel600(lista);
+    mod.ajustes.aplicarAjustesHuntLevel?.((id) => lista.find((c) => c.pokeId === id));
 
     const especies = new Map();
     for (const c of lista) {
@@ -90,7 +94,6 @@
       mod.especiais.injetarGolpesEspeciais(c);
       especies.set(c.pokeId, c);
     }
-    mod.golpesOrre.herdarGolpesOrre(lista);
     for (const mega of mod.megas.criarEspeciesMega(lista)) especies.set(mega.pokeId, mega);
     return especies;
   }
