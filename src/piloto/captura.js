@@ -148,7 +148,7 @@
     gravar();
     PIH.cofre?.diario?.(`captura: ${caminho} ${caminho === 'ligado' ? (cfg.ligado ? 'ligada' : 'desligada') : String(v)}`);
   }
-  const resumo = () => ({ ligado: cfg.ligado, motivo: st.motivo, lancadas: st.lancadas, ultima: st.ultima, vip: temVip() });
+  const resumo = () => ({ ligado: cfg.ligado, modo: cfg.modo, motivo: st.motivo, lancadas: st.lancadas, ultima: st.ultima, vip: temVip() });
 
   PIH.captura = { linha, definir, resumo, status, temVip, _interno: { tique, corpos, cfg: () => cfg, bolaDaVez } };
 })(globalThis);
