@@ -1037,6 +1037,17 @@
       "es": [
         "Corregido /hunt (ranking, cambio de hunt y rutina), que dejó de cargar tras quitar el juego uno de sus módulos (herdar-golpes-orre). El catálogo ahora sigue al del juego actual (ajustes de especie) y no se rompe si desaparece un módulo opcional."
       ]
+    },
+    "2.1.0": {
+      "pt": [
+        "Novo: Projeto Shiny (aba Caçar, em Caçadas). O Netrix Hub sugere os melhores shiny para capturar — espécies com forma shiny que aparecem nas suas hunts, com o Poder do shiny e o tempo esperado até aparecer um. Ligado, caça um por vez (os que você pôs na fila, senão pela ordem da lista): vai à hunt segura com mais encontros, deixa a Pokébola automática em \"Só shiny\" (e devolve como estava ao desligar) e, ao capturar, guarda o shiny na Coleção e segue para o próximo."
+      ],
+      "en": [
+        "New: Shiny Project (Hunt tab, under Hunts). The Netrix Hub suggests the best shiny to catch — species with a shiny form that spawn in your hunts, with the shiny Power and the expected time until one shows up. When on, it hunts one at a time (the ones you queued, otherwise list order): goes to the safe hunt with the most encounters, sets the automatic Poké Ball to \"Shiny only\" (and puts it back when turned off) and, on a catch, keeps the shiny in the Collection and moves on to the next."
+      ],
+      "es": [
+        "Nuevo: Proyecto Shiny (pestaña Cazar, en Cazas). El Netrix Hub sugiere los mejores shiny para capturar — especies con forma shiny que aparecen en tus hunts, con el Poder del shiny y el tiempo esperado hasta que aparezca uno. Encendido, caza uno a la vez (los de la cola, si no el orden de la lista): va a la hunt segura con más encuentros, deja la Pokébola automática en \"Solo shiny\" (y la devuelve al apagar) y, al capturar, guarda el shiny en la Colección y sigue con el siguiente."
+      ]
     }
   }
 }

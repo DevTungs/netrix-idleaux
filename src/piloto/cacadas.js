@@ -10,7 +10,13 @@
 //   por hora, fica até capturar ou até 45 min sem novidade ali, e passa para a próxima. Capturou,
 //   a espécie entra na Pokédex: o pokémon pode seguir para a venda normal.
 //
-// Os dois começam desligados e só um anda por vez. Ligar um desliga o outro, o Caçar o meta e a
+// - PROJETO SHINY (2.1.0): sugere os melhores shiny para capturar (as espécies com forma shiny que
+//   aparecem nas suas hunts, pelo Poder do shiny ×3 e pelo tempo esperado até aparecer um: encontros
+//   por hora × a chance de shiny que o servidor manda) e, ligado, caça um por vez: vai à hunt segura
+//   com mais encontros da espécie, deixa a Pokébola automática em "Só shiny" (e devolve como estava
+//   no fim) e fica até capturar. Capturou: vai para a Coleção (nunca vendido) e segue para o próximo.
+//
+// Os modos começam desligados e só um anda por vez. Ligar um desliga o outro, o Caçar o meta e a
 // Troca de hunt (e o rodízio, que volta junto com a Troca de hunt). Ligar a Troca de hunt desliga
 // estes. No fim, a Troca de hunt e o rodízio voltam como estavam. Precisa de bola: VIP (Lançar sem
 // Parar) ou a Pokébola automática em "Todo corpo".
@@ -27,27 +33,29 @@
   const MELHORAR_POR_ALVO_MS = 60 * 60_000;
   const DEX_SEM_NOVIDADE_MS = 45 * 60_000;
   const ESPERA_MS = 30 * 60_000;
+const SUG_VALE_MS = 5 * 60_000;
   const MARGEM = 1.03;
   const nf = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
   // os textos que mudam (status e Diário) saem direto no idioma da pessoa
   const L = () => { try { const l = PIH.idioma && PIH.idioma.atual ? PIH.idioma.atual() : 'pt'; return ['pt', 'en', 'es'].includes(l) ? l : 'pt'; } catch { return 'pt'; } };
   const t3 = (pt, en, es) => ({ pt, en, es })[L()] || pt;
 
+  const obj = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});
   const ler = () => {
     try {
       const c = JSON.parse(localStorage.getItem(CHAVE) || 'null') || {};
       return {
-        modo: c.modo === 'melhorar' || c.modo === 'dex' || c.modo === 'outland' ? c.modo : null,
+        modo: c.modo === 'melhorar' || c.modo === 'dex' || c.modo === 'outland' || c.modo === 'shiny' ? c.modo : null,
         alvos: Array.isArray(c.alvos) ? c.alvos : [], escolhidos: Array.isArray(c.escolhidos) ? c.escolhidos : null, soFinal: c.soFinal !== false, avisar: c.avisar !== false, i: Number(c.i) || 0, vistos: Array.isArray(c.vistos) ? c.vistos : [],
-        promessas: Array.isArray(c.promessas) ? c.promessas : [], dexFrio: c.dexFrio && typeof c.dexFrio === 'object' ? c.dexFrio : {},
+        promessas: Array.isArray(c.promessas) ? c.promessas : [], shinyFila: Array.isArray(c.shinyFila) ? c.shinyFila.map(Number).filter(Number.isFinite) : [], shinyFeitos: obj(c.shinyFeitos), shinyMs: obj(c.shinyMs), shinyPular: obj(c.shinyPular), shinyOrdem: ['forte', 'facil'].includes(c.shinyOrdem) ? c.shinyOrdem : 'equilibrio', capturaAntes: c.capturaAntes && typeof c.capturaAntes === 'object' ? c.capturaAntes : null, dexFrio: c.dexFrio && typeof c.dexFrio === 'object' ? c.dexFrio : {},
         dexPegos: Array.isArray(c.dexPegos) ? c.dexPegos : [], outDrops: c.outDrops && typeof c.outDrops === 'object' ? c.outDrops : {}, huntDepois: c.huntDepois === true, rodizioDepois: c.rodizioDepois === true,
         desde: Number(c.desde) || 0, fim: c.fim || null,
       };
-    } catch { return { modo: null, alvos: [], escolhidos: null, soFinal: true, avisar: true, i: 0, vistos: [], promessas: [], dexFrio: {}, dexPegos: [], outDrops: {}, huntDepois: false, rodizioDepois: false, desde: 0, fim: null }; }
+    } catch { return { modo: null, alvos: [], escolhidos: null, soFinal: true, avisar: true, i: 0, vistos: [], promessas: [], shinyFila: [], shinyFeitos: {}, shinyMs: {}, shinyPular: {}, shinyOrdem: 'equilibrio', capturaAntes: null, dexFrio: {}, dexPegos: [], outDrops: {}, huntDepois: false, rodizioDepois: false, desde: 0, fim: null }; }
   };
   let cfg = ler();
   const gravar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(cfg)); } catch { /* sem armazenamento */ } };
-  const diario = (txt, tipo, modo = cfg.modo) => PIH.cofre?.diario?.(`${modo === 'dex' ? 'Pokédex' : modo === 'outland' ? 'FARM Outland' : t3('melhorar o time', 'improve the team', 'mejorar el equipo')}: ${txt}`, tipo);
+  const diario = (txt, tipo, modo = cfg.modo) => PIH.cofre?.diario?.(`${modo === 'dex' ? 'Pokédex' : modo === 'shiny' ? 'Projeto Shiny' : modo === 'outland' ? 'FARM Outland' : t3('melhorar o time', 'improve the team', 'mejorar el equipo')}: ${txt}`, tipo);
 
   let eu = null;
   let welcome = null;
@@ -148,12 +156,76 @@
     return [...out.keys()];
   }
 
+  // ---- Projeto Shiny: as sugestões --------------------------------------------------------------
+  // Espécie com forma shiny (a mesma regra da ficha do jogo: shinyLooks pelo número da dex ou do id)
+  // que aparece numa hunt segura e que você ainda não tem em shiny. O tempo esperado é o de ver um
+  // shiny da espécie (encontros/h × chanceShiny do servidor); acertar a bola depende da bola.
+  const sug = { lista: [], em: 0, calculando: null, chance: 0 };
+  const temShiny = (id) => { const l = welcome && welcome.shinyLooks; return !!l && (l[chaveDex(id)] != null || l[id] != null); };
+  const shinyDe = (id) => !!cfg.shinyFeitos[id] || meus().some((p) => p.shiny === true && p.speciesId === id);
+  function calcularSugestoes() {
+    if (sug.calculando) return sug.calculando;
+    sug.calculando = (async () => {
+      try {
+        sug.chance = Number(welcome && welcome.chanceShiny) || 0;
+        const pk = cacadores()[0];
+        const hunts = ((welcome && welcome.hunts) || []).filter((h) => !huntOutland(h));
+        if (!pk || !hunts.length) { sug.lista = []; return; }
+        const jogo = await PIH.carregarJogo();
+        const ctx = {
+          mod: jogo.mod, especies: jogo.especies, precoItem: jogo.precoItem, hunts,
+          consts: PIH.constsDoRanking(welcome, { sazonal: false }),
+          eu, geo: (slug) => (PIH.geo ? PIH.geo.daHunt(slug) : null), ritmoMedido: () => null,
+        };
+        const melhor = new Map();
+        for (const l of PIH.engine.analisar(pk, ctx, { soLiberadas: true, comPocao: true }).linhas || []) {
+          if (!l || l.inviavel || PIH.engine.arriscada(l)) continue;
+          const h = hunts.find((x) => x.slug === l.slug);
+          if (!h) continue;
+          const total = (h.especies || []).reduce((n, e) => n + (Number(e.pontos) || 0), 0) || 1;
+          for (const e of h.especies || []) {
+            const id = Number(e.pokeId);
+            if (!id || ehOutland(id) || !temShiny(id) || shinyDe(id)) continue;
+            const enc = (Number(l.kph) || 0) * ((Number(e.pontos) || 0) / total);
+            if (enc > 0 && (!melhor.get(id) || enc > melhor.get(id).enc)) melhor.set(id, { enc, slug: h.slug, huntNome: h.nome });
+          }
+        }
+        const nivel = (Number(eu && eu.level) || 1) + 5;
+        sug.lista = [...melhor].map(([id, m]) => {
+          const esp = jogo.especies.get(id);
+          let poder = null;
+          try { if (N && N.poderDePokemon && esp) poder = N.poderDePokemon({ speciesId: id, level: nivel, iv: 100, quality: 1, potencia: 1, shiny: true }, esp); } catch { poder = null; }
+          return { id, nome: (esp && esp.name) || `#${id}`, poder, horas: sug.chance > 0 ? 1 / (m.enc * sug.chance) : null, enc: m.enc, slug: m.slug, huntNome: m.huntNome };
+        });
+      } catch (err) { console.warn('[piloto] projeto shiny:', err); } finally { sug.em = Date.now(); sug.calculando = null; }
+    })();
+    return sug.calculando;
+  }
+  // "equilíbrio": o Poder do shiny pesa mais que o tempo (raiz das horas); "forte" e "fácil" são os extremos
+  function sugestoesOrdenadas() {
+    const h = (x) => (x.horas > 0 ? x.horas : Infinity);
+    const pd = (x) => x.poder || 0;
+    const ordem = sug.lista.some((x) => x.poder) ? cfg.shinyOrdem : 'facil'; // sem o Poder (módulo do jogo fora), só o tempo
+    const nota = { forte: pd, facil: (x) => -h(x), equilibrio: (x) => (h(x) === Infinity ? pd(x) / 1e3 : pd(x) / Math.sqrt(h(x))) }[ordem];
+    return [...sug.lista].sort((a, b) => nota(b) - nota(a));
+  }
+  // o alvo da vez: a fila que você montou; senão o que já vinha sendo caçado; senão o primeiro da lista
+  function proximoShiny() {
+    const agora = Date.now();
+    const livre = (id) => !(cfg.shinyPular[id] > agora) && !cfg.shinyFeitos[id] && sug.lista.some((x) => x.id === id);
+    const id = cfg.shinyFila.find(livre) ?? (livre(cfg.shinyAtual) ? cfg.shinyAtual : sugestoesOrdenadas().find((x) => livre(x.id))?.id);
+    if (id == null) return null;
+    if (cfg.shinyAtual !== id) { cfg.shinyAtual = id; gravar(); }
+    return sug.lista.find((x) => x.id === id);
+  }
+  const horasTxt = (h) => (!(h > 0) ? '?' : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : `${h < 10 ? h.toFixed(1).replace('.', ',') : nf.format(h)} h`);
+
   // ---- ligar e desligar -----------------------------------------------------------------------
   const st = { motivo: '', escolha: null, irEm: 0, ultimaTroca: 0, farmEm: 0 };
   async function ligar(modo) {
     if (!eu || !welcome) return { ok: false, motivo: t3('o jogo ainda não carregou', "the game hasn't loaded yet", 'el juego aún no cargó') };
     if (!F() || !(await F().pronta())) return { ok: false, motivo: t3('o catálogo do jogo ainda não carregou', "the game catalog hasn't loaded yet", 'el catálogo del juego aún no cargó') };
-    const nomeModo = modo === 'dex' ? t3('Completar a Pokédex', 'Complete the Pokédex', 'Completar la Pokédex') : modo === 'outland' ? 'FARM Outland' : t3('Melhorar o time', 'Improve the team', 'Mejorar el equipo');
+    const nomeModo = modo === 'dex' ? t3('Completar a Pokédex', 'Complete the Pokédex', 'Completar la Pokédex') : modo === 'shiny' ? t3('Projeto Shiny', 'Shiny Project', 'Proyecto Shiny') : modo === 'outland' ? 'FARM Outland' : t3('Melhorar o time', 'Improve the team', 'Mejorar el equipo');
     if (cfg.modo && cfg.modo !== modo) desligar(t3(`ligou ${nomeModo}`, `turned on ${nomeModo}`, `encendió ${nomeModo}`));
     // 1.47.0: um modo de cada vez — o Modo farm desliga (e devolve o rodízio e a Troca de hunt antes)
     try { if (PIH.farm && PIH.farm.ativo()) PIH.farm.desligar(t3(`ligou ${nomeModo}`, `turned on ${nomeModo}`, `encendió ${nomeModo}`)); } catch { /* sem farm */ }
@@ -176,13 +248,25 @@
         }
         alvos.push({ pkId: p.id, nome: p.nome, speciesId: p.speciesId, raiz: raizId, membros, base: await potencial(p), melhorId: null, melhorPot: 0, naHuntMs: 0, espera: null, semHunt: false, feito: false });
       }
+    } else if (modo === 'shiny') {
+      if (!welcome.shinyLooks || typeof welcome.shinyLooks !== 'object') return { ok: false, motivo: t3('o jogo ainda não mandou a lista de shiny', "the game hasn't sent the shiny list yet", 'el juego aún no envió la lista de shiny') };
+      await calcularSugestoes();
+      if (!sug.lista.length) return { ok: false, motivo: t3('nenhum shiny novo aparece nas hunts que você pode fazer com segurança', 'no new shiny spawns in the hunts you can safely run', 'ningún shiny nuevo aparece en las hunts que puedes hacer con seguridad') };
     } else if (modo === 'outland') {
       if (!(welcome.hunts || []).some(huntOutland)) return { ok: false, motivo: t3('nenhuma hunt da Outland liberada', 'no Outland hunt unlocked', 'ninguna hunt de la Outland desbloqueada') };
     } else {
       if (!temPokedex()) return { ok: false, motivo: t3('o jogo ainda não mandou a Pokédex', "the game hasn't sent the Pokédex yet", 'el juego aún no envió la Pokédex') };
       if (!faltamNaDex().length) return { ok: false, motivo: t3('você já capturou todas as espécies que aparecem em hunt', "you've already caught every species that spawns in a hunt", 'ya capturaste todas las especies que aparecen en hunt') };
     }
-    cfg = { ...cfg, modo, alvos, i: 0, vistos: meus().map((p) => p.id), desde: Date.now(), fim: null, dexFrio: {}, outDrops: {}, huntDepois: false, rodizioDepois: false };
+    cfg = { ...cfg, modo, alvos, i: 0, vistos: meus().map((p) => p.id), desde: Date.now(), fim: null, dexFrio: {}, outDrops: {}, huntDepois: false, rodizioDepois: false, shinyPular: {} };
+    // Projeto Shiny: a Pokébola automática só nos corpos shiny (poupa bola); o que estava volta no fim
+    if (modo === 'shiny') {
+      const c = PIH.captura && PIH.captura.resumo ? PIH.captura.resumo() : null;
+      if (c && !c.vip) {
+        if (!cfg.capturaAntes) cfg.capturaAntes = { ligado: c.ligado, modo: c.modo };
+        PIH.captura.definir('ligado', true); PIH.captura.definir('modo', 'shiny');
+      }
+    }
     if (cfg.modo !== modo) cfg.modo = modo;
     // os modos de caça não andam juntos com a Troca de hunt nem com o Caçar o meta
     // o Caçar o meta tinha desligado a Troca de hunt e o rodízio: eles ficam para voltar no fim deste
@@ -192,7 +276,7 @@
     try { if (PIH.auto && PIH.auto._interno.cfg().hunt.ligado) { cfg.huntDepois = true; gravar(); PIH.auto.definir('hunt.ligado', false); } } catch { /* sem auto */ }
     try { if (PIH.rotina && PIH.rotina._interno.cfg().rodizio.ligado) { cfg.rodizioDepois = true; PIH.rotina.definir('rodizio.ligado', false); } } catch { /* sem rotina */ }
     gravar();
-    diario(modo === 'outland' ? t3('ligado — farmando Boss Token e fragmentos na Outland', 'on — farming Boss Tokens and fragments in the Outland', 'encendido — farmeando Boss Tokens y fragmentos en la Outland') : modo === 'dex' ? t3(`ligado — faltam ${faltamNaDex().length} espécies que aparecem em hunt`, `on — ${faltamNaDex().length} species that spawn in a hunt are missing`, `encendido — faltan ${faltamNaDex().length} especies que aparecen en hunt`) : t3(`ligado — vai caçar um melhor de: ${alvos.map((a) => a.nome).join(', ')}`, `on — will hunt a better one of: ${alvos.map((a) => a.nome).join(', ')}`, `encendido — va a cazar uno mejor de: ${alvos.map((a) => a.nome).join(', ')}`), 'ok');
+    diario(modo === 'shiny' ? t3(`ligado — ${sug.lista.length} shiny possíveis; Pokébola automática em "Só shiny"`, `on — ${sug.lista.length} possible shiny; automatic Poké Ball on "Shiny only"`, `encendido — ${sug.lista.length} shiny posibles; Pokébola automática en "Solo shiny"`) : modo === 'outland' ? t3('ligado — farmando Boss Token e fragmentos na Outland', 'on — farming Boss Tokens and fragments in the Outland', 'encendido — farmeando Boss Tokens y fragmentos en la Outland') : modo === 'dex' ? t3(`ligado — faltam ${faltamNaDex().length} espécies que aparecem em hunt`, `on — ${faltamNaDex().length} species that spawn in a hunt are missing`, `encendido — faltan ${faltamNaDex().length} especies que aparecen en hunt`) : t3(`ligado — vai caçar um melhor de: ${alvos.map((a) => a.nome).join(', ')}`, `on — will hunt a better one of: ${alvos.map((a) => a.nome).join(', ')}`, `encendido — va a cazar uno mejor de: ${alvos.map((a) => a.nome).join(', ')}`), 'ok');
     st.escolha = null; st.indo = false; st.motivo = t3('começando…', 'starting…', 'empezando…');
     return { ok: true };
   }
@@ -204,6 +288,10 @@
     cfg.modo = null;
     st.escolha = null;
     st.indo = false;
+    if (modo === 'shiny' && cfg.capturaAntes) {
+      try { PIH.captura.definir('modo', cfg.capturaAntes.modo === 'shiny' ? 'shiny' : 'todos'); PIH.captura.definir('ligado', cfg.capturaAntes.ligado !== false); } catch { /* sem captura */ }
+      cfg.capturaAntes = null;
+    }
     gravar();
     if (!semReligar && !TROCA_LIGADA.test(motivo || '')) religar(modo);
   }
@@ -223,6 +311,16 @@
     if (!novos.length) return;
     for (const p of novos) {
       vistos.add(p.id);
+      if (cfg.modo === 'shiny' && p.shiny === true) {
+        const alvo = cfg.shinyAtual === p.speciesId;
+        cfg.shinyFeitos[p.speciesId] = Date.now();
+        cfg.shinyFila = cfg.shinyFila.filter((x) => x !== p.speciesId);
+        sug.lista = sug.lista.filter((x) => x.id !== p.speciesId);
+        guardarNaColecao(p);
+        st.escolha = null;
+        diario(t3(`✨ shiny capturado: ${p.nome} Nv ${p.level}${alvo ? '' : ' (de brinde)'} — guardado na Coleção`, `✨ shiny caught: ${p.nome} Lv ${p.level}${alvo ? '' : ' (a bonus)'} — kept in the Collection`, `✨ shiny capturado: ${p.nome} Nv ${p.level}${alvo ? '' : ' (de regalo)'} — guardado en la Colección`), 'ok');
+        continue;
+      }
       if (cfg.modo !== 'melhorar') continue;
       const a = cfg.alvos.find((x) => !x.feito && daFamilia(x, p)) || cfg.alvos.find((x) => daFamilia(x, p));
       if (!a) continue;
@@ -348,7 +446,16 @@
       if (!cacadores().length) { st.motivo = t3('nenhum pokémon do time pode lutar', 'no team Pokémon can fight', 'ningún pokémon del equipo puede luchar'); return; }
       const alvoAtual = cfg.modo === 'melhorar' ? proximoMelhorar() : null;
       if (cfg.modo === 'melhorar' && !alvoAtual) return concluirMelhorar();
-      const querId = cfg.modo === 'melhorar' ? (id) => alvoAtual.membros.some((m) => m.id === id) : (id) => !ehOutland(id) && !jaCapturou(id);
+      let alvoShiny = null;
+      if (cfg.modo === 'shiny') {
+        if (!sug.em || agora - sug.em > SUG_VALE_MS) await calcularSugestoes();
+        alvoShiny = proximoShiny();
+        if (!alvoShiny) {
+          if (!sug.lista.length) return desligar(t3('não sobrou shiny novo para caçar', 'no new shiny left to hunt', 'no quedó shiny nuevo para cazar'));
+          return farmarEsperando(t3('um shiny', 'a shiny', 'un shiny')); // todos esperando hunt segura
+        }
+      }
+      const querId = cfg.modo === 'melhorar' ? (id) => alvoAtual.membros.some((m) => m.id === id) : cfg.modo === 'shiny' ? (id) => id === alvoShiny.id : (id) => !ehOutland(id) && !jaCapturou(id);
       if (cfg.modo === 'dex' && !faltamNaDex().length) { desligar(t3('todas as espécies que aparecem em hunt já estão na Pokédex', 'every species that spawns in a hunt is in the Pokédex', 'todas las especies que aparecen en hunt ya están en la Pokédex')); return; }
       // a escolha da hunt vale 10 min; no modo Pokédex, troca quando a hunt fica sem espécie faltando ou 45 min sem novidade
       if (st.escolha && cfg.modo === 'dex') {
@@ -358,9 +465,14 @@
           st.escolha = null;
         }
       }
-      const chaveAlvo = cfg.modo === 'melhorar' ? `m${cfg.i}` : cfg.modo;
+      const chaveAlvo = cfg.modo === 'melhorar' ? `m${cfg.i}` : cfg.modo === 'shiny' ? `s${alvoShiny.id}` : cfg.modo;
       if (!st.escolha || st.escolha.chave !== chaveAlvo || (cfg.modo !== 'dex' && agora - st.escolha.em > ESCOLHA_VALE_MS)) {
         const h = await escolherHunt(querId, cfg.modo === 'dex' ? cfg.dexFrio : {}, cfg.modo === 'outland');
+        if ((h.semHunt || h.semSegura) && cfg.modo === 'shiny') {
+          cfg.shinyPular[alvoShiny.id] = agora + ESPERA_MS; gravar(); st.escolha = null;
+          diario(t3(`${alvoShiny.nome}: nenhuma hunt segura onde aparece agora — passo para o próximo e tento de novo em 30 min`, `${alvoShiny.nome}: no safe hunt where it spawns right now — moving on, trying again in 30 min`, `${alvoShiny.nome}: ninguna hunt segura donde aparece ahora — sigo con el siguiente y lo intento en 30 min`), 'aviso');
+          return;
+        }
         if (h.semHunt) {
           if (cfg.modo === 'melhorar') { alvoAtual.semHunt = true; alvoAtual.feito = true; gravar(); diario(t3(`${alvoAtual.nome}: a família não aparece em nenhuma hunt (vem de boss ou ovo) — pula`, `${alvoAtual.nome}: the family doesn't spawn in any hunt (comes from bosses or eggs) — skipped`, `${alvoAtual.nome}: la familia no aparece en ninguna hunt (viene de boss o huevo) — se salta`), 'aviso'); return; }
           if (cfg.modo === 'outland') return desligar(t3('nenhuma hunt da Outland liberada', 'no Outland hunt unlocked', 'ninguna hunt de la Outland desbloqueada'));
@@ -377,7 +489,7 @@
       const pk = porId(e.pkId) || cacadores()[0];
       if (eu.activeId !== pk.id && agora - st.ultimaTroca > 60_000) { st.ultimaTroca = agora; PIH.pedir({ t: 'team.active', pokemonId: pk.id }, 'cacadas'); diario(t3(`${pk.nome} (⚔ ${nf.format(poderDe(pk))}) entra para caçar em ${e.nome}`, `${pk.nome} (⚔ ${nf.format(poderDe(pk))}) steps in to hunt in ${e.nome}`, `${pk.nome} (⚔ ${nf.format(poderDe(pk))}) entra a cazar en ${e.nome}`)); }
       const nQ = e.quais.filter((id) => querId(id)).length;
-      const alvoTxt = cfg.modo === 'outland' ? t3('Boss Token e fragmentos', 'Boss Tokens and fragments', 'Boss Tokens y fragmentos') : cfg.modo === 'melhorar' ? t3(`um ${alvoAtual.nome} melhor`, `a better ${alvoAtual.nome}`, `un ${alvoAtual.nome} mejor`) : t3(`${nQ} espécie(s) que faltam`, `${nQ} missing species`, `${nQ} especie(s) que faltan`);
+      const alvoTxt = cfg.modo === 'shiny' ? `${alvoShiny.nome} shiny` : cfg.modo === 'outland' ? t3('Boss Token e fragmentos', 'Boss Tokens and fragments', 'Boss Tokens y fragmentos') : cfg.modo === 'melhorar' ? t3(`um ${alvoAtual.nome} melhor`, `a better ${alvoAtual.nome}`, `un ${alvoAtual.nome} mejor`) : t3(`${nQ} espécie(s) que faltam`, `${nQ} missing species`, `${nQ} especie(s) que faltan`);
       if (eu.huntSlug !== e.slug || eu.noCentro) {
         if (PIH.auto && !PIH.auto.rotinaAtual() && agora - st.irEm > IR_A_CADA_MS) {
           st.irEm = agora;
@@ -389,10 +501,11 @@
       }
       st.indo = false;
       if (cfg.modo === 'melhorar') { alvoAtual.naHuntMs = (alvoAtual.naHuntMs || 0) + passou; gravar(); }
+      if (cfg.modo === 'shiny') { cfg.shinyMs[alvoShiny.id] = (cfg.shinyMs[alvoShiny.id] || 0) + passou; gravar(); }
       const captura = PIH.captura && PIH.captura.resumo ? PIH.captura.resumo() : null;
-      const semBola = captura && !captura.vip && (!captura.ligado || captura.modo === 'shiny');
+      const semBola = captura && !captura.vip && (!captura.ligado || (cfg.modo !== 'shiny' && captura.modo === 'shiny'));
       const min = Math.max(1, Math.ceil((MELHORAR_POR_ALVO_MS - (alvoAtual ? alvoAtual.naHuntMs : 0)) / 60_000));
-      const resta = cfg.modo === 'melhorar' ? t3(` · ${min} min para o próximo`, ` · ${min} min to the next`, ` · ${min} min para el siguiente`) : '';
+      const resta = cfg.modo === 'melhorar' ? t3(` · ${min} min para o próximo`, ` · ${min} min to the next`, ` · ${min} min para el siguiente`) : cfg.modo === 'shiny' ? t3(` · esperado ~${horasTxt(alvoShiny.horas)} · ${horasTxt((cfg.shinyMs[alvoShiny.id] || 0) / 3_600_000)} nesta caçada`, ` · expected ~${horasTxt(alvoShiny.horas)} · ${horasTxt((cfg.shinyMs[alvoShiny.id] || 0) / 3_600_000)} so far`, ` · esperado ~${horasTxt(alvoShiny.horas)} · ${horasTxt((cfg.shinyMs[alvoShiny.id] || 0) / 3_600_000)} en esta caza`) : '';
       st.motivo = t3(`caçando ${alvoTxt} em ${e.nome}`, `hunting ${alvoTxt} in ${e.nome}`, `cazando ${alvoTxt} en ${e.nome}`) + resta + (semBola ? t3(' · ligue a Pokébola automática em "Todo corpo"!', ' · turn on the automatic Poké Ball on "Every body"!', ' · ¡enciende la Pokébola automática en "Todo cuerpo"!') : '');
     } catch (err) { st.motivo = t3('não consegui calcular', "couldn't calculate", 'no pude calcular'); console.warn('[piloto] cacadas:', err); } finally { andando = false; }
   }
@@ -464,13 +577,42 @@
     const rodando = cfg.modo === 'melhorar';
     const auto = !cfg.escolhidos;
     const escolha = `${K.mini('cacadas:avisar', cfg.avisar, t3('Avisar com som quando achar um melhor', 'Sound alert when a better one is found', 'Avisar con sonido al encontrar uno mejor'), '', false)}${K.mini('cacadas:final', cfg.soFinal, t3('Só a forma final', 'Final form only', 'Solo la forma final'), t3('Caça só a evolução final (ex.: Charizard). Se ela não aparece em hunt, caça a família toda.', 'Hunts only the final evolution (e.g. Charizard). If it does not spawn in any hunt, hunts the whole family.', 'Caza solo la evolución final (p. ej. Charizard). Si no aparece en hunt, caza toda la familia.'), rodando)}${K.mini('cacadas:auto', auto, t3('Automático (o time todo)', 'Automatic (whole team)', 'Automático (todo el equipo)'), '', rodando)}${auto ? '' : timeCampo().map((p) => K.mini(`cacadas:pk:${p.id}`, cfg.escolhidos.includes(p.id), `<span data-sem-traducao="1">${esc(p.nome)} ${t3('Nv', 'Lv', 'Nv')} ${nf.format(p.level || 0)}</span>`, '', rodando)).join('')}`;
+    const sShiny = cfg.modo === 'shiny' ? `${Object.keys(cfg.shinyFeitos).length} ✨ · ${esc(st.motivo || t3('começando…', 'starting…', 'empezando…'))}`
+      : sug.lista.length ? t3(`${sug.lista.length} shiny possíveis nas suas hunts`, `${sug.lista.length} possible shiny in your hunts`, `${sug.lista.length} shiny posibles en tus hunts`) : sug.calculando || !sug.em ? t3('calculando sugestões…', 'calculating suggestions…', 'calculando sugerencias…') : t3('desligado', 'off', 'apagado');
     return `${K.grupo('Caçadas')}${K.linha({ id: 'cacadas-melhorar', ajustes: escolha, icone: 'cacar', nome: 'Melhorar o time', alvo: 'cacadas:melhorar', on: cfg.modo === 'melhorar', trava, status: semTr(sMel),
       dica: 'Para cada pokémon do time de campo, caça a família dele (até 1 h por pokémon) atrás de um exemplar com mais Poder no nível máximo que você pode usar — qualidade, IV e Potência, a fórmula do ⚔ do jogo. O melhor vai para a Coleção (nunca vendido) e treina no XP Share; quando passar o do time em Poder, entra no lugar. Ligar desliga a Troca de hunt, o rodízio, o Caçar o meta e o Completar a Pokédex; no fim, a Troca de hunt e o rodízio voltam. Precisa de bola: VIP ou a Pokébola automática em "Todo corpo".' })}${lista}${K.linha({ id: 'cacadas-dex', icone: 'bola', nome: 'Completar a Pokédex', alvo: 'cacadas:dex', on: cfg.modo === 'dex', trava, status: semTr(sDex),
       dica: 'Caça as espécies que você nunca capturou (pela Pokédex do próprio jogo). Vai à hunt segura com mais espécies faltando por hora e fica até capturar todas de lá, ou até 45 min sem novidade (aí troca de hunt). Capturou, a espécie entra na Pokédex e o pokémon segue o caminho normal (Coleção ou venda). A Outland fica de fora (não conta na Pokédex). Ligar desliga a Troca de hunt, o rodízio, o Caçar o meta e o Melhorar o time; no fim, voltam. Precisa de bola: VIP ou a Pokébola automática em "Todo corpo".' })}${K.linha({ id: 'cacadas-outland', icone: 'outland', nome: 'FARM Outland', alvo: 'cacadas:outland', on: cfg.modo === 'outland', trava, status: semTr(sOut),
-      dica: 'Fica na Outland, na hunt onde o pokémon do time mais abate por hora, atrás de Boss Token e fragmentos (o tier mais alto aumenta a chance: deixe o "Tier da Outland" da Rotina ligado). Conta o que caiu desde que ligou. Ligar desliga a Troca de hunt, o rodízio, o Caçar o meta e os outros modos de caça; no fim, voltam. Precisa de bola: VIP ou a Pokébola automática em "Todo corpo".' })}`;
+      dica: 'Fica na Outland, na hunt onde o pokémon do time mais abate por hora, atrás de Boss Token e fragmentos (o tier mais alto aumenta a chance: deixe o "Tier da Outland" da Rotina ligado). Conta o que caiu desde que ligou. Ligar desliga a Troca de hunt, o rodízio, o Caçar o meta e os outros modos de caça; no fim, voltam. Precisa de bola: VIP ou a Pokébola automática em "Todo corpo".' })}${linhaShiny(trava, sShiny, semTr)}`;
+  }
+  // Projeto Shiny: o interruptor, a ordem das sugestões e a lista (Escolher põe na fila; sem fila vai pela ordem)
+  function linhaShiny(trava, status, semTr) {
+    if (welcome && eu && !sug.calculando && Date.now() - sug.em > SUG_VALE_MS) calcularSugestoes().catch(() => {});
+    const rodando = cfg.modo === 'shiny';
+    const chance = sug.chance > 0 ? ` ${t3('Chance de shiny por encontro', 'Shiny chance per encounter', 'Probabilidad de shiny por encuentro')}: ${(sug.chance * 100).toFixed(sug.chance >= 0.001 ? 2 : 4).replace('.', ',')}%.` : '';
+    const ordem = K.fcampo(t3('Ordenar por', 'Sort by', 'Ordenar por'), K.escala('cacadas:shinyordem', cfg.shinyOrdem, [['equilibrio', t3('Equilíbrio', 'Balanced', 'Equilibrio'), t3('Poder do shiny pesando mais que o tempo', 'Shiny Power weighs more than time', 'El Poder del shiny pesa más que el tiempo')], ['forte', t3('Mais fortes', 'Strongest', 'Más fuertes')], ['facil', t3('Mais rápidos', 'Fastest', 'Más rápidos')]]));
+    const lista = sugestoesOrdenadas().slice(0, 8).map((x) => {
+      const k = cfg.shinyFila.indexOf(x.id);
+      const atual = rodando && cfg.shinyAtual === x.id;
+      const est = atual ? `<span class="plt-meta-tem plt-meta-cacando">${t3('caçando', 'hunting', 'cazando')}</span>` : k >= 0 ? `<span class="plt-meta-tem on">${t3('na fila', 'queued', 'en cola')} #${k + 1}</span>` : '';
+      const bt = `<button type="button" class="cfg-escala-bt${k >= 0 ? ' on' : ''}" data-escolha="cacadas:shinyfila" data-valor="${x.id}">${k >= 0 ? t3('Tirar', 'Remove', 'Quitar') : t3('Escolher', 'Pick', 'Elegir')}</button>`;
+      const arte = PIH.arte && PIH.arte.retrato ? PIH.arte.retrato(x.id, 34) : '';
+      const feito = (cfg.shinyMs[x.id] || 0) > 0 ? ` · ${horasTxt(cfg.shinyMs[x.id] / 3_600_000)} ${t3('caçados', 'hunted', 'cazadas')}` : '';
+      return `<div class="plt-an-l"><span class="plt-an-arte">${arte}</span><span class="plt-an-nome"><b>${esc(x.nome)}</b><small data-sem-traducao="1">${x.poder ? `⚔ ${nf.format(x.poder)} · ` : ''}~${horasTxt(x.horas)} · ${esc(x.huntNome)}${feito}</small></span><span class="plt-an-acoes">${est}${bt}</span></div>`;
+    }).join('');
+    return `${K.linha({ id: 'cacadas-shiny', icone: 'raio', nome: t3('Projeto Shiny', 'Shiny Project', 'Proyecto Shiny'), alvo: 'cacadas:shiny', on: rodando, trava, status: semTr(status), ajustes: ordem,
+      dica: t3('Sugere os melhores shiny para capturar: espécies com forma shiny que aparecem nas suas hunts, com o Poder do shiny (×3) e o tempo esperado até aparecer um (encontros por hora × chance de shiny; acertar a bola depende da bola). Ligado, caça um por vez (os que você pôs na fila, senão pela ordem da lista): vai à hunt segura com mais encontros da espécie e fica até capturar. Deixa a Pokébola automática em "Só shiny" (e devolve como estava ao desligar). Capturou: vai para a Coleção (nunca vendido) e segue para o próximo. Quem você já tem em shiny não entra na lista.' + chance, 'Suggests the best shiny to catch: species with a shiny form that spawn in your hunts, with the shiny Power (×3) and the expected time until one shows up (encounters per hour × shiny chance; landing the ball depends on the ball). When on, hunts one at a time (the ones you queued, otherwise list order): goes to the safe hunt with the most encounters of the species and stays until caught. Sets the automatic Poké Ball to "Shiny only" (and puts it back when turned off). Caught: goes to the Collection (never sold) and moves on to the next. Species you already own as shiny are left out.' + chance, 'Sugiere los mejores shiny para capturar: especies con forma shiny que aparecen en tus hunts, con el Poder del shiny (×3) y el tiempo esperado hasta que aparezca uno (encuentros por hora × probabilidad de shiny; acertar la bola depende de la bola). Encendido, caza uno a la vez (los de la cola, si no el orden de la lista): va a la hunt segura con más encuentros de la especie y se queda hasta capturar. Deja la Pokébola automática en "Solo shiny" (y la devuelve al apagar). Capturado: va a la Colección (nunca se vende) y sigue con el siguiente. Las especies que ya tienes en shiny no entran en la lista.' + chance) })}${lista ? `<div class="plt-an">${lista}</div>` : ''}`;
   }
   async function definir(caminho, v) {
     if (caminho === 'avisar') { cfg.avisar = !!v; gravar(); return null; }
+    if (caminho === 'shinyordem') { if (['equilibrio', 'forte', 'facil'].includes(v)) { cfg.shinyOrdem = v; gravar(); } return null; }
+    if (caminho === 'shinyfila') {
+      const id = Number(v);
+      if (!sug.lista.some((x) => x.id === id) && !cfg.shinyFila.includes(id)) return null;
+      cfg.shinyFila = cfg.shinyFila.includes(id) ? cfg.shinyFila.filter((x) => x !== id) : [...cfg.shinyFila, id].slice(-20);
+      if (cfg.modo === 'shiny') st.escolha = null; // a fila nova vale já
+      gravar();
+      return null;
+    }
     if (caminho === 'final') { if (cfg.modo !== 'melhorar') { cfg.soFinal = !!v; gravar(); } return null; }
     if (caminho === 'auto' || caminho.startsWith('pk:')) {
       if (cfg.modo === 'melhorar') return null; // a seleção só muda com o modo desligado
@@ -484,11 +626,11 @@
       gravar();
       return null;
     }
-    if (caminho !== 'melhorar' && caminho !== 'dex' && caminho !== 'outland') return null;
+    if (caminho !== 'melhorar' && caminho !== 'dex' && caminho !== 'outland' && caminho !== 'shiny') return null;
     if (v) { const r = await ligar(caminho); if (!r.ok) { st.motivo = r.motivo; diario(`${t3('não liguei', "didn't turn on", 'no encendí')}: ${r.motivo}`, 'aviso', caminho); } return r; }
     if (cfg.modo === caminho) desligar(t3('você desligou', 'you turned it off', 'lo apagaste'));
     return null;
   }
 
-  PIH.cacadas = { linhas, definir, desligar, ativo: () => !!cfg.modo, modo: () => cfg.modo, protegidos, especiesAlvo, treinar, _interno: { cfg: () => cfg, st, tique, escolherHunt, faltamNaDex, jaCapturou, conferirCapturas, proximoMelhorar, potencial } };
+  PIH.cacadas = { linhas, definir, desligar, ativo: () => !!cfg.modo, modo: () => cfg.modo, protegidos, especiesAlvo, treinar, _interno: { cfg: () => cfg, st, sug, calcularSugestoes, proximoShiny, tique, escolherHunt, faltamNaDex, jaCapturou, conferirCapturas, proximoMelhorar, potencial } };
 })(globalThis);
