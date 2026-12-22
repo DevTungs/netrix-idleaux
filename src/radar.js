@@ -213,6 +213,7 @@
         automatica: s.config.compraAutomatica,
         gastoAutoHoje: Auto.gastoDeHoje(s.gastoDia, Date.now()),
         gastoMaximoDia: s.config.gastoMaximoDia,
+        mediasDrops: Object.fromEntries(Config.DROPS_OUTLAND.map(([id]) => [id, { ouro: mediasOuro.get(id) || null, orb: (mediasOrb.get(id) || {}).media || null }])),
       };
       // A barra e o painel no jogo recebem também o saldo e se o mercado está aberto: ficam
       // só nesta aba, nunca no storage.
@@ -439,9 +440,12 @@
 
   // Média de 7 dias em Gemas dos drops da Outland (a "Preço médio vendido nos últimos 7 dias" do jogo, aba Gemas).
   const mediasOrb = new Map();
+  const mediasOuro = new Map(); // idem em ouro, só para o painel comparar as duas moedas
   async function processarResumo(resp) {
     const agora = Date.now();
     for (const [id] of Config.DROPS_OUTLAND) {
+      const g = resp.medias && resp.medias[id] && resp.medias[id].gold;
+      if (g && typeof g.media === 'number' && g.media > 0) mediasOuro.set(id, g.media);
       const o = resp.medias && resp.medias[id] && resp.medias[id].orb;
       if (o && typeof o.media === 'number' && o.media > 0) mediasOrb.set(id, { media: o.media, unidades: typeof o.unidades === 'number' ? o.unidades : null });
     }

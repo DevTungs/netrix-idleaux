@@ -67,7 +67,7 @@
     }
     .painel * { box-sizing: border-box; }
     /* encaixado na aba Mercado do Piloto: já está dentro do vão do Piloto */
-    .painel.encaixado { position: static; width: auto; height: 100%; max-height: none; padding: 12px; border-radius: 0; box-shadow: none; background: transparent; }
+    .painel.encaixado { position: static; width: auto; height: 100%; max-height: none; padding: 12px; border-radius: 0; box-shadow: none; background: transparent; overflow-y: auto; scrollbar-color: var(--vluz) transparent; }
     .painel.encaixado .titulo h3, .painel.encaixado .fechar { display: none; }
     .cab { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
     .titulo { flex: 1; min-width: 0; }
@@ -880,7 +880,9 @@
       const vende = Config.dropVende(b, id);
       const orb = Config.moedaDoItem(b, id) === 'orb';
       const venderTg = id === 70000 ? miniR('revendaBoss', vende, 'Vender') : miniR(`drop:${id}:vender`, vende, 'Vender');
-      return `<div class="r-drop"><span>${nome}</span>${venderTg}${miniR(`drop:${id}:orb`, orb, 'Em Gemas')}</div>`;
+      const m = (s.estado && s.estado.mediasDrops && s.estado.mediasDrops[id]) || {};
+      const pm = (v) => (v ? fmtC(Math.round(v)) : '—');
+      return `<div class="r-drop"><span>${nome}<small class="r-status">média 7 dias: ${pm(m.ouro)} ouro · ${pm(m.orb)} Gemas</small></span>${venderTg}${miniR(`drop:${id}:orb`, orb, 'Em Gemas')}</div>`;
     }).join('');
     return linhaR({ nome: 'Drops da Outland', dica: 'Escolha por drop se a revenda sozinha anuncia e em que moeda. Em Gemas o preço é 1 abaixo do menor anúncio em Gemas; sem anúncio de outro jogador, vale a média de 7 dias em Gemas do jogo. Só vale com "Revender sozinho" ligado; anúncio já aberto continua na moeda dele.', ajustes: linhas });
   }

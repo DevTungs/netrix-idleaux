@@ -1062,13 +1062,13 @@
     },
     "2.1.2": {
       "pt": [
-        "Mercado: corrigido o visual da seção \"Drops da Outland\" (linhas alinhadas, sem caixas dentro de caixas)."
+        "Mercado: corrigido o visual da seção \"Drops da Outland\" (linhas alinhadas, sem caixas dentro de caixas) e o painel ganhou rolagem. Cada drop mostra a média de 7 dias em ouro e em Gemas para você decidir a moeda ali mesmo."
       ],
       "en": [
-        "Market: fixed the look of the \"Outland drops\" section (aligned rows, no boxes inside boxes)."
+        "Market: fixed the look of the \"Outland drops\" section (aligned rows, no boxes inside boxes) and the panel now scrolls. Each drop shows its 7-day average in gold and in Gems so you can pick the currency right there."
       ],
       "es": [
-        "Mercado: corregido el aspecto de la sección \"Drops de la Outland\" (filas alineadas, sin cajas dentro de cajas)."
+        "Mercado: corregido el aspecto de la sección \"Drops de la Outland\" (filas alineadas, sin cajas dentro de cajas) y el panel ahora tiene scroll. Cada drop muestra el promedio de 7 días en oro y en Gemas para elegir la moneda ahí mismo."
       ]
     }
   }
