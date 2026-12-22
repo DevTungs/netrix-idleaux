@@ -110,6 +110,8 @@
     .r-ajustes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 10px 0 2px; padding: 12px 14px 14px; border-radius: 6px; background: var(--fundo); box-shadow: inset 0 0 0 2px var(--linha); }
     .r-ajustes .lim { background: var(--sup2); }
     .r-ajustes .lims { width: 100%; }
+    .r-drop { width: 100%; display: grid; grid-template-columns: minmax(150px, 1fr) 130px 150px; gap: 8px 16px; align-items: center; padding: 6px 0; font: 700 12.5px/1.2 var(--tahoma); color: var(--texto); }
+    .r-drop + .r-drop { border-top: 2px solid var(--linha); }
     .r-mini { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; font: 700 12.5px/1.2 var(--tahoma); color: var(--texto); }
     .r-mini .cfg-toggle { --cfg-larg: 54px; --cfg-alt: 26px; --cfg-mao: 18px; }
     .painel.encaixado .cab .botao { display: none; }
@@ -878,9 +880,9 @@
       const vende = Config.dropVende(b, id);
       const orb = Config.moedaDoItem(b, id) === 'orb';
       const venderTg = id === 70000 ? miniR('revendaBoss', vende, 'Vender') : miniR(`drop:${id}:vender`, vende, 'Vender');
-      return `<div class="r-ajustes">${nome}: ${venderTg}${miniR(`drop:${id}:orb`, orb, 'Em Gemas')}</div>`;
+      return `<div class="r-drop"><span>${nome}</span>${venderTg}${miniR(`drop:${id}:orb`, orb, 'Em Gemas')}</div>`;
     }).join('');
-    return linhaR({ nome: 'Drops da Outland', dica: 'Escolha por drop se a revenda sozinha anuncia e em que moeda. Em Gemas o preço é 1 abaixo do menor anúncio em Gemas; sem anúncio de outro jogador, vale a média de 7 dias em Gemas do jogo. Só vale com "Revender sozinho" ligado; anúncio já aberto continua na moeda dele.' }).replace('</div>', `${linhas}</div>`);
+    return linhaR({ nome: 'Drops da Outland', dica: 'Escolha por drop se a revenda sozinha anuncia e em que moeda. Em Gemas o preço é 1 abaixo do menor anúncio em Gemas; sem anúncio de outro jogador, vale a média de 7 dias em Gemas do jogo. Só vale com "Revender sozinho" ligado; anúncio já aberto continua na moeda dele.', ajustes: linhas });
   }
   function linhasPrincipais(b) {
     return linhasPrincipaisBase(b) + linhasDrops(b);
