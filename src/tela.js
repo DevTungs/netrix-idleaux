@@ -67,7 +67,7 @@
     }
     .painel * { box-sizing: border-box; }
     /* encaixado na aba Mercado do Piloto: já está dentro do vão do Piloto */
-    .painel.encaixado { position: static; width: auto; height: 100%; max-height: none; padding: 12px; border-radius: 0; box-shadow: none; background: transparent; }
+    .painel.encaixado { position: static; width: auto; height: 100%; max-height: none; padding: 12px; border-radius: 0; box-shadow: none; background: transparent; overflow-y: auto; scrollbar-color: var(--vluz) transparent; }
     .painel.encaixado .titulo h3, .painel.encaixado .fechar { display: none; }
     .cab { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
     .titulo { flex: 1; min-width: 0; }
