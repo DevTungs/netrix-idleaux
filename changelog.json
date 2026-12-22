@@ -1059,6 +1059,17 @@
       "es": [
         "Mercado: nueva sección \"Drops de la Outland\". Para cada drop (Boss Token, Fragmento de Llave, de Shiny Stone y de Bicicleta) eliges si la reventa automática lo anuncia y si lo hace en oro o en Gemas. En Gemas el precio es 1 por debajo del anuncio más barato en Gemas; sin competidor, vale el promedio de 7 días en Gemas del juego."
       ]
+    },
+    "2.1.2": {
+      "pt": [
+        "Mercado: corrigido o visual da seção \"Drops da Outland\" (linhas alinhadas, sem caixas dentro de caixas)."
+      ],
+      "en": [
+        "Market: fixed the look of the \"Outland drops\" section (aligned rows, no boxes inside boxes)."
+      ],
+      "es": [
+        "Mercado: corregido el aspecto de la sección \"Drops de la Outland\" (filas alineadas, sin cajas dentro de cajas)."
+      ]
     }
   }
 }
