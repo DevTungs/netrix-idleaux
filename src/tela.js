@@ -872,13 +872,26 @@
     if (e && e.motivo) return `em pausa: ${escH(e.motivo)}`;
     return e ? `vigiando ${e.itensCobertos || 0} itens${s.cfg.vigiaContinua ? ' ao vivo' : ''}` : 'esperando o jogo';
   }
+  // Drops da Outland: por drop, vender ou não e em Gemas ou ouro (preço: 1 abaixo do menor anúncio na moeda escolhida).
+  function linhasDrops(b) {
+    const linhas = Config.DROPS_OUTLAND.map(([id, nome]) => {
+      const vende = Config.dropVende(b, id);
+      const orb = Config.moedaDoItem(b, id) === 'orb';
+      const venderTg = id === 70000 ? miniR('revendaBoss', vende, 'Vender') : miniR(`drop:${id}:vender`, vende, 'Vender');
+      return `<div class="r-ajustes">${nome}: ${venderTg}${miniR(`drop:${id}:orb`, orb, 'Em Gemas')}</div>`;
+    }).join('');
+    return linhaR({ nome: 'Drops da Outland', dica: 'Escolha por drop se a revenda sozinha anuncia e em que moeda. Em Gemas o preço é 1 abaixo do menor anúncio em Gemas; sem anúncio de outro jogador, vale a média de 7 dias em Gemas do jogo. Só vale com "Revender sozinho" ligado; anúncio já aberto continua na moeda dele.' }).replace('</div>', `${linhas}</div>`);
+  }
   function linhasPrincipais(b) {
+    return linhasPrincipaisBase(b) + linhasDrops(b);
+  }
+  function linhasPrincipaisBase(b) {
     const e = s.estado;
     const gasto = e && typeof e.gastoAutoHoje === 'number' ? `comprou ${fmtC(e.gastoAutoHoje)} hoje` : '';
     return linhaR({ nome: 'Radar do Mercado', k: 'radarLigado', on: b.radarLigado, status: statusRadar(), dica: 'Vigia o Mercado sem parar e avisa as oportunidades em ouro. Gema e diamante nunca.' })
       + linhaR({ nome: 'Comprar itens sozinho', k: 'compraAutomatica', on: b.compraAutomatica, status: b.compraAutomatica ? gasto : '', dica: 'Tudo o que vira aviso é comprado sozinho, se couber no ouro livre do cofre do Netrix Hub. Entra em todos os sorteios que passam nas regras, vários ao mesmo tempo.' })
       + linhaR({ nome: 'Comprar pokémon sozinho', k: 'compraAutomaticaPokemon', on: b.compraAutomaticaPokemon, dica: 'Não shiny, em ouro, pelas vendas parecidas dos últimos 30 dias. Com 5 a 7 vendas parecidas, só compra se der lucro mesmo vendendo pelo preço da parecida mais barata. Quanto gastar é o cofre que decide.' })
-      + linhaR({ nome: 'Revender sozinho', k: 'revendaAutomatica', on: b.revendaAutomatica, status: b.revendaAutomatica ? 'anuncia, baixa e sobe o preço a cada 2 min' : '', ajustes: miniR('revendaBoss', b.revendaBoss, 'Anunciar Boss Tokens de drop'), dica: 'Anuncia o que está parado, baixa o preço quando alguém passa na frente e sobe quando você ficou 5% abaixo do próximo. Sempre 1 abaixo do menor anúncio de outro jogador, nunca abaixo do custo + 15%. Pokémon também: só os que não servem para você (fora do time, do PvP e dos que valem treinar), nunca shiny nem lendário, com 5+ vendas parecidas e nunca abaixo do que você pagou; a diária passa pelo cofre. Boss Token de drop: desligue para guardar na conta; a venda manual continua na aba Revenda.' });
+      + linhaR({ nome: 'Revender sozinho', k: 'revendaAutomatica', on: b.revendaAutomatica, status: b.revendaAutomatica ? 'anuncia, baixa e sobe o preço a cada 2 min' : '', dica: 'Anuncia o que está parado, baixa o preço quando alguém passa na frente e sobe quando você ficou 5% abaixo do próximo. Sempre 1 abaixo do menor anúncio de outro jogador, nunca abaixo do custo + 15%. Pokémon também: só os que não servem para você (fora do time, do PvP e dos que valem treinar), nunca shiny nem lendário, com 5+ vendas parecidas e nunca abaixo do que você pagou; a diária passa pelo cofre. Boss Token de drop: desligue para guardar na conta; a venda manual continua na aba Revenda.' });
   }
   function pintarFaixa() {
     if (!p.faixa) return;
@@ -906,6 +919,14 @@
     if (t.matches('.cfg-toggle[data-cfg]')) {
       const k = t.dataset.cfg;
       const ligado = !t.classList.contains('on');
+      const dk = /^drop:(\d+):(vender|orb)$/.exec(k);
+      if (dk) {
+        const id = Number(dk[1]);
+        const d = { vender: Config.dropVende(s.base, id), moeda: Config.moedaDoItem(s.base, id) };
+        if (dk[2] === 'vender') d.vender = ligado; else d.moeda = ligado ? 'orb' : 'gold';
+        salvarConfig({ dropsOutland: { ...s.base.dropsOutland, [id]: d } }).catch(erro);
+        return;
+      }
       // No Automático, o que você desligar fica desligado também depois de recarregar a página.
       if (s.modoPiloto === 'automatico' && ESCOLHAS_AUTO.includes(k)) {
         chrome.storage.local.get('radar:auto-escolhas').then((r) => chrome.storage.local.set({ 'radar:auto-escolhas': { ...(r['radar:auto-escolhas'] || {}), [k]: ligado } })).catch(erro);
