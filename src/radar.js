@@ -298,7 +298,8 @@
 
   const ERROS_DE_FORA = new Set(['shop', 'team', 'hunt', 'centro', 'xpshare', 'pvp', 'passe', 'outland', 'pokemon', 'chocadeira', 'oferenda', 'auto', 'batalha', 'campo', 'guild', 'amigo', 'orbs', 'loja', 'ginasio', 'casa', 'colecao']);
   const casaItens = (d) => d.aba === 'itens';
-  const casaItem = (itemId) => (d) => d.aba === 'item' && Number(d.itemId) === itemId && d.moeda === 'gold';
+  const moedaDe = (itemId) => Config.moedaDoItem(s.config, itemId); // drops da Outland podem ir em Gemas
+  const casaItem = (itemId) => (d) => d.aba === 'item' && Number(d.itemId) === itemId && d.moeda === moedaDe(itemId);
 
   // Pedido sem resposta. Se o jogo inteiro ficou calado (o servidor reinicia a cada atualização do
   // jogo), só espaça as consultas; senão conta, e 5 seguidas pausam com uma tentativa a cada 10 min.
@@ -436,8 +437,14 @@
     return ok;
   }
 
+  // Média de 7 dias em Gemas dos drops da Outland (a "Preço médio vendido nos últimos 7 dias" do jogo, aba Gemas).
+  const mediasOrb = new Map();
   async function processarResumo(resp) {
     const agora = Date.now();
+    for (const [id] of Config.DROPS_OUTLAND) {
+      const o = resp.medias && resp.medias[id] && resp.medias[id].orb;
+      if (o && typeof o.media === 'number' && o.media > 0) mediasOrb.set(id, { media: o.media, unidades: typeof o.unidades === 'number' ? o.unidades : null });
+    }
     const alvos = alvosAtivos();
     const lista = liberados();
     for (const a of alvos) { const it = s.catalogo.get(a.itemId); if (it && !lista.includes(it)) lista.push(it); }
@@ -484,7 +491,7 @@
     for (const c of candidatos.slice(0, MAX_CONFERENCIAS)) {
       await esperar(pausaEntrePedidos());
       if (A.motivoDePausa(contextoDePausa())) return;
-      const resp2 = await pedir({ t: 'market.item', itemId: c.a.itemId, moeda: 'gold' }, casaItem(c.a.itemId));
+      const resp2 = await pedir({ t: 'market.item', itemId: c.a.itemId, moeda: moedaDe(c.a.itemId) }, casaItem(c.a.itemId));
       if (!resp2) { falha('sem resposta aos anúncios do item'); return; }
       s.recuo = A.registrar(s.recuo, true);
       s.livros.set(c.a.itemId, { linhas: resp2.linhas || [], em: Date.now() });
@@ -1263,6 +1270,8 @@
     const v = s.ultimaVitrine;
     const resumo = {};
     for (const a of (v && v.amostras) || []) resumo[a.itemId] = { media7d: a.mediaGold, volume7d: a.volume7d };
+    // Drop em Gemas: a média e o volume são os de Gemas (nunca os de ouro).
+    for (const [id] of Config.DROPS_OUTLAND) if (Config.moedaDoItem(s.config, id) === 'orb') { const o = mediasOrb.get(id); resumo[id] = { media7d: o ? o.media : null, volume7d: o ? o.unidades : null }; }
     const meus = Pessoal.normalizarMeus((s.revenda.meus && s.revenda.meus.linhas) || [], agoraServidor());
     // pedra e boss token: o que foi comprado fica preso (fora do inventário revendável) e o custo dessas compras não vale para o que sobra (drop)
     const presos = s.conta.presos || {};
@@ -1310,6 +1319,7 @@
     // pedra e boss token: o comprado já saiu do inventário (preso, Soulbound); o que sobra é drop e se revende, então "só do radar" não vale para eles
     const item = s.catalogo.get(sg.itemId);
     if (item && item.categoria === 'boss' && !s.config.revendaBoss) return false; // 2.0.38: o usuário pode guardar o drop de boss
+    if (!Config.dropVende(s.config, sg.itemId)) return false; // aba Mercado > Drops da Outland: este drop fica na conta
     if (s.config.revendaSoDoRadar && !(item && Config.SEM_COMPRA_AUTO.includes(item.categoria)) && !(sg.custo && sg.custo.doRadar)) return false;
     // Anunciar não custa nada (item não paga diária) e o piso já garante custo + 15%: basta ter
     // lucro. Só com as vagas apertando (15 de 20 abertas) o lucro mínimo da revenda entra, para os
@@ -1354,7 +1364,7 @@
         const livro = s.livros.get(candidato.itemId);
         if (!livro || Date.now() - livro.em > LIVRO_FRESCO_MS) {
           await esperar(pausaEntrePedidos());
-          const dados = await pedir({ t: 'market.item', itemId: candidato.itemId, moeda: 'gold' }, casaItem(candidato.itemId));
+          const dados = await pedir({ t: 'market.item', itemId: candidato.itemId, moeda: moedaDe(candidato.itemId) }, casaItem(candidato.itemId));
           if (dados) s.livros.set(candidato.itemId, { linhas: dados.linhas || [], em: Date.now() });
         }
         const alvo = calcularSugestoes({ auto: true }).sugestoes.find((sg) => sg.itemId === candidato.itemId);
@@ -1566,7 +1576,7 @@
   const pedraAnunciosUsados = new Set();
   async function comprarPedraDoTime(itemId, nome, para) {
     if (!s.socketAberto) { diarioPiloto(`pedra: sem conexão com o jogo para comprar ${nome}`, 'aviso'); return; }
-    const dados = await pedirPrioritario({ t: 'market.item', itemId, moeda: 'gold' }, casaItem(itemId));
+    const dados = await pedirPrioritario({ t: 'market.item', itemId, moeda: moedaDe(itemId) }, casaItem(itemId));
     if (!dados) { diarioPiloto(`pedra: o Mercado não respondeu (${nome})`, 'aviso'); return; }
     s.livros.set(itemId, { linhas: dados.linhas || [], em: Date.now() });
     // 1.36.0: o gancho só deixa UMA compra por anúncio em cada abertura da página (trava contra compra
@@ -1778,7 +1788,7 @@
       // Livros: dos itens que ele tem (ou anunciou) e que estão vigiados, os mais velhos primeiro.
       const meus = Pessoal.normalizarMeus((s.revenda.meus && s.revenda.meus.linhas) || [], agoraServidor());
       const ids = new Set(Object.entries(s.conta.itens || {}).filter(([, q]) => q > 0).map(([id]) => Number(id)));
-      for (const m of meus) if (m.itemId && m.moeda === 'gold') ids.add(m.itemId);
+      for (const m of meus) if (m.itemId) ids.add(m.itemId);
       const velhos = [...ids]
         .filter((id) => { const item = s.catalogo.get(id); return item && Config.itemLiberado(s.config, item); })
         .filter((id) => forcar || !s.livros.has(id) || Date.now() - s.livros.get(id).em > LIVRO_VALE_MS)
@@ -1786,7 +1796,7 @@
         .slice(0, MAX_LIVROS_POR_ABERTURA);
       for (const id of velhos) {
         await esperar(pausaEntrePedidos());
-        const dados = await pedir({ t: 'market.item', itemId: id, moeda: 'gold' }, casaItem(id));
+        const dados = await pedir({ t: 'market.item', itemId: id, moeda: moedaDe(id) }, casaItem(id));
         if (dados) s.livros.set(id, { linhas: dados.linhas || [], em: Date.now() });
         emitirRevenda();
       }
@@ -1823,13 +1833,20 @@
     if (anuncioEmVoo() || (atual && atual.fase === 'enviando')) { marcarAcao(item.id, 'erro', 'Espere a resposta do anúncio anterior.'); return; }
     if (!s.socketAberto) { marcarAcao(item.id, 'erro', 'Sem conexão com o jogo.'); return; }
     const p = Math.floor(Number(preco));
-    if (!(p >= Rv.PRECO_MINIMO)) { marcarAcao(item.id, 'erro', `Preço mínimo: ${Rv.PRECO_MINIMO}.`); return; }
+    let moeda = moedaDe(item.id);
+    if (tipo === 'editar') {
+      // Edita na moeda em que o anúncio aberto foi feito (mudar a moeda do drop não vale para ele).
+      const aberto = Pessoal.normalizarMeus((s.revenda.meus && s.revenda.meus.linhas) || [], agoraServidor()).find((m) => m.id === anuncioId);
+      if (aberto && aberto.moeda) moeda = aberto.moeda;
+    }
+    const minimo = Rv.precoMinimoDe(moeda);
+    if (!(p >= minimo)) { marcarAcao(item.id, 'erro', `Preço mínimo: ${minimo}.`); return; }
     let pedido;
     if (tipo === 'criar') {
       const tem = Number((s.conta.itens || {})[item.id]) || 0;
       const q = Math.floor(Number(qtd));
       if (!(q >= 1 && q <= tem)) { marcarAcao(item.id, 'erro', `Você tem ${fmtN(tem)} unidades.`); return; }
-      pedido = { t: 'market.criar', tipo: 'item', itemId: item.id, qtd: q, preco: p, moeda: 'gold' };
+      pedido = { t: 'market.criar', tipo: 'item', itemId: item.id, qtd: q, preco: p, moeda };
     } else if (tipo === 'editar') {
       if (!Number.isInteger(anuncioId)) return;
       // v1.305: item muda de preço no máximo a cada 30 min. Nem tenta antes da hora.
@@ -1839,12 +1856,12 @@
         marcarAcao(item.id, 'erro', `O jogo só deixa mudar o preço de item a cada 30 min: faltam ${Math.ceil((meu.editavelEm - agoraSv) / 60000)} min.`);
         return;
       }
-      pedido = { t: 'market.editar', id: anuncioId, preco: p, moeda: 'gold' };
+      pedido = { t: 'market.editar', id: anuncioId, preco: p, moeda };
     } else return;
     marcarAcao(item.id, 'enviando', 'Enviando…');
     // Ação no mercado, como a compra: não sai com uma compra enviada nem marcada para logo.
     await esperarJanelaDeAnuncio();
-    const voo = { itemId: item.id, nome: item.nome, tipo, em: Date.now(), qtd: pedido.qtd, preco: p, anuncioId };
+    const voo = { itemId: item.id, nome: item.nome, tipo, em: Date.now(), qtd: pedido.qtd, preco: p, anuncioId, moeda };
     s.revenda.emVoo = voo;
     const r = await ponte.enviar(pedido);
     if (!r.ok) { s.revenda.emVoo = null; marcarAcao(item.id, 'erro', `Não enviado: ${r.motivo}`); return; }
@@ -1872,7 +1889,7 @@
       return;
     }
     const meus = Pessoal.normalizarMeus((dados && dados.linhas) || [], agoraServidor());
-    const achado = meus.find((m) => m.itemId === voo.itemId && m.moeda === 'gold' && m.preco === voo.preco);
+    const achado = meus.find((m) => m.itemId === voo.itemId && (m.moeda || 'gold') === (voo.moeda || 'gold') && m.preco === voo.preco);
     if (achado) marcarAcao(voo.itemId, 'ok', voo.tipo === 'criar' ? `Anunciado: ${fmtN(achado.qtd)} × ${fmtN(achado.preco)}, libera em 2 min.` : `Preço mudado para ${fmtN(voo.preco)}: a retenção de 2 min recomeçou.`);
     else marcarAcao(voo.itemId, 'erro', dados ? 'O servidor não confirmou: confira em Meus anúncios no jogo.' : 'O servidor não respondeu.');
   }

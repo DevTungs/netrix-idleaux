@@ -1048,6 +1048,17 @@
       "es": [
         "Nuevo: Proyecto Shiny (pestaña Cazar, en Cazas). El Netrix Hub sugiere los mejores shiny para capturar — especies con forma shiny que aparecen en tus hunts, con el Poder del shiny y el tiempo esperado hasta que aparezca uno. Encendido, caza uno a la vez (los de la cola, si no el orden de la lista): va a la hunt segura con más encuentros, deja la Pokébola automática en \"Solo shiny\" (y la devuelve al apagar) y, al capturar, guarda el shiny en la Colección y sigue con el siguiente."
       ]
+    },
+    "2.1.1": {
+      "pt": [
+        "Mercado: nova seção \"Drops da Outland\". Para cada drop (Boss Token, Fragmento de Chave, de Shiny Stone e de Bicicleta) você escolhe se a revenda sozinha anuncia e se anuncia em ouro ou em Gemas. Em Gemas o preço é 1 abaixo do menor anúncio em Gemas; sem concorrente, vale a média de 7 dias em Gemas do jogo."
+      ],
+      "en": [
+        "Market: new \"Outland drops\" section. For each drop (Boss Token, Key, Shiny Stone and Bicycle Fragment) you choose whether auto-resale lists it and whether it lists in gold or Gems. In Gems the price is 1 below the lowest Gem listing; with no competitor, the game's 7-day Gem average is used."
+      ],
+      "es": [
+        "Mercado: nueva sección \"Drops de la Outland\". Para cada drop (Boss Token, Fragmento de Llave, de Shiny Stone y de Bicicleta) eliges si la reventa automática lo anuncia y si lo hace en oro o en Gemas. En Gemas el precio es 1 por debajo del anuncio más barato en Gemas; sin competidor, vale el promedio de 7 días en Gemas del juego."
+      ]
     }
   }
 }

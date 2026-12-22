@@ -13,6 +13,7 @@
 
   const TAXA = Config.TAXA_VENDA;
   const PRECO_MINIMO = 2; // em ouro (seção 11 dos Termos)
+  const precoMinimoDe = (moeda) => (moeda === 'orb' ? 1 : PRECO_MINIMO);
   const MAX_ANUNCIOS = 20;
   const FILA_MOSTRADA = 3;
   const MESMA_COMPRA_MS = 2 * 60 * 1000;
@@ -139,18 +140,20 @@
     const anunciosAbertos = abertos.length;
     const ids = new Set();
     for (const [id, q] of Object.entries(inventario || {})) if (positivo(Number(q))) ids.add(Number(id));
-    for (const m of abertos) if (m.tipoItem === 'item' && m.moeda === 'gold' && m.itemId) ids.add(m.itemId);
+    for (const m of abertos) if (m.tipoItem === 'item' && m.itemId) ids.add(m.itemId);
     const lista = [];
     for (const id of ids) {
       const item = catalogo && catalogo.get(id);
       if (!item || !Config.itemLiberado(config, item)) continue;
       const qtd = Math.max(0, Math.floor(Number((inventario || {})[id]) || 0));
-      const meuAnuncio = abertos.find((m) => m.itemId === id && m.moeda === 'gold') || null;
+      const moeda = Config.moedaDoItem(config, id);
+      const meuAnuncio = abertos.find((m) => m.itemId === id && (m.moeda || 'gold') === moeda) || null;
       if (ocultos && ocultos.has(id) && ocultos.get(id) === qtd) continue;
-      const custo = custoMedio({ compras, nome: item.nome, qtd: qtd + (meuAnuncio ? meuAnuncio.qtd || 0 : 0) });
+      // Em Gemas o custo (sempre em ouro) não se compara: conta como drop.
+      const custo = custoMedio({ compras: moeda === 'orb' ? [] : compras, nome: item.nome, qtd: qtd + (meuAnuncio ? meuAnuncio.qtd || 0 : 0) });
       const r = resumo && resumo[id];
       const livro = livros && livros.get(id);
-      const comum = { itemId: id, nome: item.nome, qtd, meuAnuncio, custo, volume7d: r ? r.volume7d : null, livroEm: livro ? livro.em : null };
+      const comum = { itemId: id, nome: item.nome, moeda, qtd, meuAnuncio, custo, volume7d: r ? r.volume7d : null, livroEm: livro ? livro.em : null };
       if (!livro) {
         lista.push({ ...comum, acao: 'sem-livro', piso: pisoDe(custo.porUnidade), preco: null, fila: [], ignorados: 0, qtdCartao: qtd, liquido: null, lucro: null });
         continue;
@@ -221,5 +224,5 @@
   // O número da aba: cartões com algo a fazer e lucro.
   const comAcao = (s) => (s.acao === 'anunciar' || s.acao === 'mudar-preco') && s.lucro > 0;
 
-  return { TAXA, PRECO_MINIMO, MAX_ANUNCIOS, juntarCompras, custoMedio, pisoDe, filaDeOutros, liquidoDe, sugerir, montarSugestoes, comAcao, livroManualVazio, atualizarManuais, inventarioRevendavel };
+  return { TAXA, PRECO_MINIMO, precoMinimoDe, MAX_ANUNCIOS, juntarCompras, custoMedio, pisoDe, filaDeOutros, liquidoDe, sugerir, montarSugestoes, comAcao, livroManualVazio, atualizarManuais, inventarioRevendavel };
 });

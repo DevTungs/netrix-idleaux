@@ -60,6 +60,7 @@
     categorias: Object.freeze(['stone', 'fragment', 'boss', 'ticket', 'tm', 'mega']),
     itensBloqueados: Object.freeze([]), // desligados à mão dentro de categoria ligada
     itensLiberados: Object.freeze([]), // ligados à mão em categoria desligada
+    dropsOutland: Object.freeze({}), // { itemId: { vender, moeda } } dos drops da Outland
     // 1.34 (pedido de um amigo do André, ok dele em 27/10): Alvos de compra do modo Manual — por item,
     // um teto em OURO e a quantidade máxima (0 = sem limite). Gema nunca.
     alvos: Object.freeze([]),
@@ -67,6 +68,19 @@
     alvosPk: Object.freeze({ p5: Object.freeze({ ligado: false, teto: 0 }), nota: Object.freeze({ ligado: false, corte: 4, teto: 0 }) }),
   });
   const MAX_ALVOS = 30;
+  // Drops da Outland (aba Mercado): por drop, vender ou não e em que moeda (ouro ou Gemas). O Boss Token
+  // segue o interruptor revendaBoss. Sem entrada vale o de antes: vende, em ouro.
+  const DROPS_OUTLAND = Object.freeze([[70000, 'Boss Token'], [70011, 'Fragmento de Chave'], [70012, 'Fragmento de Shiny Stone'], [70013, 'Fragmento de Bicicleta']]);
+  const ID_BOSS = 70000;
+  function validarDrops(v) {
+    const p = v && typeof v === 'object' ? v : {};
+    const out = {};
+    for (const [id] of DROPS_OUTLAND) {
+      const d = p[id];
+      if (d && typeof d === 'object') out[id] = { vender: d.vender !== false, moeda: d.moeda === 'orb' ? 'orb' : 'gold' };
+    }
+    return out;
+  }
   function validarAlvos(v) {
     if (!Array.isArray(v)) return [];
     const out = [];
@@ -144,6 +158,7 @@
     else c.categorias = [...PADRAO.categorias];
     c.itensBloqueados = listaDeIds(p.itensBloqueados);
     c.itensLiberados = listaDeIds(p.itensLiberados);
+    c.dropsOutland = validarDrops(p.dropsOutland);
     c.alvos = validarAlvos(p.alvos);
     c.alvosPk = validarAlvosPk(p.alvosPk);
     return c;
@@ -209,5 +224,14 @@
     return config.categorias.includes(item.categoria);
   }
 
-  return { CHAVE, TAXA_VENDA, CATEGORIAS_PROIBIDAS, SEM_COMPRA_AUTO, PADRAO, LIMITES, AUTO, PERFIS, MAX_ALVOS, validar, itemLiberado, calibrar, descontoAutoPara, qtdPeloVolume };
+  // A moeda em que o item se anuncia e se ele entra na revenda automática. Só os drops da Outland mudam.
+  const moedaDoItem = (config, id) => (config && config.dropsOutland && config.dropsOutland[Number(id)] && config.dropsOutland[Number(id)].moeda === 'orb' ? 'orb' : 'gold');
+  function dropVende(config, id) {
+    id = Number(id);
+    if (id === ID_BOSS) return !config || config.revendaBoss !== false;
+    const d = config && config.dropsOutland && config.dropsOutland[id];
+    return !d || d.vender !== false;
+  }
+
+  return { DROPS_OUTLAND, moedaDoItem, dropVende, CHAVE, TAXA_VENDA, CATEGORIAS_PROIBIDAS, SEM_COMPRA_AUTO, PADRAO, LIMITES, AUTO, PERFIS, MAX_ALVOS, validar, itemLiberado, calibrar, descontoAutoPara, qtdPeloVolume };
 });
