@@ -27,7 +27,7 @@
     evoluir: { ligado: false, escopo: 'equipe', ramificada: false, comprarPedra: true },
     chocadeira: { ligado: false, comprarP2: false },
     depot: { modo: 'off', limiar: 50, horas: 1 },
-    pvp: { fila: false, time: false, mini: true },
+    pvp: { fila: false, time: false, mini: true, manter: false }, // manter: a extensão nunca salva a equipe do PvP
     autoColecao: { ligado: true }, // 1.18: todo mundo com a extensão (pedido do André)
   };
   const ler = () => {
@@ -860,7 +860,7 @@
     return equipe.sort((a, b) => poderDe(b) - poderDe(a));
   }
   function tarefaPvpTime() {
-    if (!cfg.pvp.time || (eu.level || 0) < PVP_NIVEL_MIN) return false;
+    if (cfg.pvp.manter || !cfg.pvp.time || (eu.level || 0) < PVP_NIVEL_MIN) return false;
     // Sem a equipe salva lida ainda: pede o pvp.info (leitura) no máximo a cada 10 min.
     if (pvp.time === null || Date.now() - pvp.lidoEm > 30 * 60_000) {
       if (!venceu('pvpInfo', 10 * 60_000)) return false;
@@ -999,6 +999,7 @@
       ${K.grupo('PvP Ranqueado')}
       ${L({ icone: 'pvp', nome: 'Equipe = time principal', alvo: 'rotina:pvp.time', on: cfg.pvp.time, dica: 'Salva no PvP a mesma equipe do time principal (as 5 vagas do campo, montadas na janela Time), o mais forte abrindo. Treinador Nv 150+.',
         status: !nivelPvp ? `o PvP abre no treinador Nv 150 (você: Nv ${eu?.level ?? '?'})` : somaPvp ? `Poder somado ${nfR.format(Math.round(somaPvp))}${tier ? ` · ${tier}` : ''}` : tier })}
+      ${L({ icone: 'pvp', nome: 'Manter a minha equipe', alvo: 'rotina:pvp.manter', on: cfg.pvp.manter, dica: 'A extensão nunca troca a equipe do PvP: você monta a sua no jogo e ela fica como está. Desliga "Equipe = time principal" e nada a liga de novo (nem o botão Auto, o Modo farm ou o Caçar o meta).' })}
       ${L({ icone: 'radar', nome: 'Fila automática', alvo: 'rotina:pvp.fila', on: cfg.pvp.fila, dica: 'Com VIP liga a fila automática do jogo; sem VIP, entra na fila quando estiver fora (no máximo a cada 3 min).',
         status: pvp.fila ? (pvp.fila.na ? 'na fila agora' : 'fora da fila') : '' })}
       ${L({ icone: 'pvp', nome: 'Tela de batalha minimizada', alvo: 'rotina:pvp.mini', on: cfg.pvp.mini !== false, dica: 'Deixa a "Tela de batalha" do PvP do jogo em Minimizada: a luta aparece na janelinha e não cobre o farm. Se você escolher "Não mostrar" no jogo, fica como você escolheu. É uma opção do próprio jogo guardada no navegador: nada vai ao servidor.',
@@ -1057,6 +1058,8 @@
   setTimeout(conferirTelaPvp, 2000);
   setInterval(conferirTelaPvp, 20_000);
   function definir(caminho, v) {
+    if (caminho === 'pvp.time' && v && cfg.pvp.manter) return; // "Manter minha equipe" vence o Modo farm e o Caçar o meta
+    if (caminho === 'pvp.manter' && v) cfg.pvp.time = false;
     if (caminho === 'pvp.mini') { cfg.pvp.mini = !!v; gravar(); diario(`tela de batalha do PvP minimizada ${v ? 'ligada' : 'desligada'}`); if (v) conferirTelaPvp(); return; }
     if (caminho === 'depot.ligado') {
       if (v) cfg.depot.modo = cfg.depot.ultimoModo || 'vender';
@@ -1080,7 +1083,7 @@
     for (const k of ['passe', 'xpshare', 'outland', 'rodizio']) if (m && k in m) cfg[k].ligado = !!m[k];
     if (PIH.farm && PIH.farm.ativo()) cfg.rodizio.ligado = rodAntes; // 1.47.0: com o Modo farm o rodízio fica como está
     if (cfg.rodizio.ligado && !rodAntes) comecarCiclo();
-    if (m && 'pvp' in m) { cfg.pvp.fila = !!m.pvp; cfg.pvp.time = !!m.pvp; }
+    if (m && 'pvp' in m) { cfg.pvp.fila = !!m.pvp; cfg.pvp.time = !!m.pvp && !cfg.pvp.manter; }
     if (m && 'autoColecao' in m) cfg.autoColecao.ligado = !!m.autoColecao;
     if (m && m.depotVender && cfg.depot.modo === 'off') { cfg.depot.modo = 'vender'; cfg.depot.limiar = Math.min(cfg.depot.limiar, 50); cfg.depot.horas = Math.min(cfg.depot.horas, 1); }
     gravar();

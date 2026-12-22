@@ -1070,6 +1070,17 @@
       "es": [
         "Mercado: corregido el aspecto de la sección \"Drops de la Outland\" (filas alineadas, sin cajas dentro de cajas) y el panel ahora tiene scroll. Cada drop muestra el promedio de 7 días en oro y en Gemas para elegir la moneda ahí mismo."
       ]
+    },
+    "2.1.3": {
+      "pt": [
+        "PvP Ranqueado (Rotina): nova opção \"Manter a minha equipe\". Ligada, a extensão nunca troca a equipe do PvP (nem o botão Auto, o Modo farm ou o Caçar o meta religam a troca): você monta a sua no jogo e ela fica como está."
+      ],
+      "en": [
+        "Ranked PvP (Routine): new \"Keep my team\" option. When on, the extension never changes your PvP team (the Auto button, Farm mode and Hunt the meta can't turn it back on): you build yours in the game and it stays as is."
+      ],
+      "es": [
+        "PvP Ranked (Rutina): nueva opción \"Mantener mi equipo\". Encendida, la extensión nunca cambia tu equipo de PvP (ni el botón Auto, el Modo farm o Cazar el meta lo reactivan): armas el tuyo en el juego y se queda como está."
+      ]
     }
   }
 }
